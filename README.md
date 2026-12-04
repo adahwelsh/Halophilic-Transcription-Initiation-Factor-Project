@@ -40,3 +40,12 @@ Combined list of all TFB and TBP protein sequences and information for halobacte
 * `NCBIfam` : NCBI protein family and domain database reference number
 * `GeneID` : NCBI Gene ID database reference number
 * `organism_name` : Organism name as Genus sp. - NO STRAIN INFO
+
+## project_graphs.Rmd
+R code used for graph creation comparing TFB length and TFB number per species
+
+## halophile_database_alterations_v1.Rmd
+R code used to alter the completed and annotated Halophile Genome list for integration into the final database.
+
+## Halophile_database_assembly_v2.Rmd
+R code used to merge the Completed annotated Halophile genome list with the protein lists to create the final Halobacteriales protein database. 
