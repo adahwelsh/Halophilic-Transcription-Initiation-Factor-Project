@@ -1,0 +1,135 @@
+
+```{r}
+library(tidyverse)
+library(writexl)
+library(readxl)
+library(fuzzyjoin)
+library(ggplot2)
+```
+
+
+```{r}
+#Set File path for Working directory (if working out of one folder)
+folder_path <- "/Users/agw50/Desktop/Classes/BIO 590S/"
+
+# Set the working directory to the folder path
+setwd(folder_path)
+
+#main protein list
+prots <- read.csv("Halobacteriales_protein_ALL_FROM_ANNOTATED_GENOME_v1.csv")
+species <- read.csv("Halobacteriales_annotated_full_genomes_list_1 copy.csv")
+counts <- read.csv("Approximate_protein_counts_v1.csv")
+prots2 <- read_excel("Halobacteriales_protein_ALL_FROM_ANNOTATED_GENOME_1000_prots1.xls")
+data3 <- read.csv("Halobacteriales_TFB_db_v2.csv")
+```
+
+```{r}
+#put into one df for graphing
+data1 <- left_join(counts, prots, by= c("organism_cell_line" = "Organism_Name"))
+data2 <- left_join(counts, prots2, by= c("organism_cell_line" = "Organism_Name"))
+data4 <- left_join(counts, data3, by= c("organism_cell_line" = "organism_name"))
+
+tfb_data <- data1 |>
+  dplyr::filter(
+    grepl("Transcription Initiation Factor IIB", Protein.names, ignore.case = TRUE)
+  )
+
+p1 <- ggplot(data1, aes(x = Tfb_num, y = Length, color = Organism)) +
+  geom_jitter(width = 0.15, height = 0) +
+  theme(legend.position = "none")
+
+plot(p1)
+
+p2<- ggplot(data1, aes(x = Tfb_num, y = Length, fill = Organism)) +
+  geom_col(position = "dodge")+
+ theme(legend.position = "none")
+
+plot(p2)
+
+p3 <- ggplot(data1, aes(
+  x = Tfb_num,
+  y = Length,
+  color = Organism,
+  group = Organism
+)) +
+  geom_jitter(width = 0.1, height = 0) +
+  theme(legend.position = "none")
+
+plot(p3)
+
+p4 <- ggplot(data1, aes(x = Gene.Names, y = Length, fill = Organism)) +
+  geom_col(position = "dodge") +
+  facet_wrap(~ Tfb_num, scales = "free_x") +
+  theme(axis.text.x = element_blank(),
+        axis.ticks.x = element_blank(),
+        legend.position = "none")
+plot(p4)
+
+tfb_data_small <- tfb_data |>
+  filter(!is.na(Length)) |>
+  filter(Length < 200)
+
+data4_small <- data4|>
+  # filter(!is.na(Length)) |>
+  filter(Length < 200)
+
+p5 <- ggplot(tfb_data, aes(x = organism_name.y, y = Length, fill = Tfb_num)) +
+  geom_col(position = "dodge") +
+  scale_fill_gradient(low = "white", high = "magenta")+
+    scale_y_continuous(
+    limits = c(0, NA),
+    expand = expansion(mult = c(0, 0.05))
+  ) +
+  # theme(
+  #   axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5, size = 6)
+  # )
+
+
+plot(p5)
+```
+
+```{r}
+tfb_stats <- tfb_data |>
+  dplyr::group_by(organism_name.y, Tfb_num) |>
+  dplyr::summarise(
+    mean_length = mean(Length, na.rm = TRUE),
+    sd_length = sd(Length, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+p7 <- ggplot(
+  tfb_stats,
+  aes(x = organism_name.y, y = mean_length, fill = Tfb_num, group = Tfb_num)
+) +
+  geom_col(position = position_dodge(width = 0.9)) +
+  geom_errorbar(
+    aes(
+      ymin = pmax(0, mean_length - sd_length),
+      ymax = mean_length + sd_length
+    ),
+    position = position_dodge(width = 0.9),
+    width = 0.2,
+    na.rm = TRUE
+  ) +
+  scale_fill_gradient(low = "white", high = "magenta") +
+  scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.05))) +
+  theme(axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5, size = 6))
+
+plot(p7)
+```
+
+```{r}
+# make fasta from protein sequences
+seqs <- as.character(tfb_data$Sequence)
+ids  <- as.character(tfb_data$GeneID)
+orgs <- as.character(tfb_data$organism_name)
+
+keep <- !is.na(seqs) & nzchar(trimws(seqs)) & !is.na(ids) & !is.na(orgs)
+
+fasta_lines <- as.vector(rbind(
+  paste0(">", ids[keep], " organism=", orgs[keep]),
+  seqs[keep]
+))
+
+writeLines(fasta_lines, "sequences_tfbs.fasta")
+```

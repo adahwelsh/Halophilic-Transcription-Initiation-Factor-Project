@@ -1,0 +1,63 @@
+---
+title: "Halophile Database Assembly v1"
+output: html_document
+date: "2026-10-01"
+---
+
+# Created by Adah Welsh
+# Last modified: 10/01/26
+
+```{r}
+library(tidyverse)
+library(dplyr)
+library(writexl)
+library(readxl)
+```
+
+
+```{r}
+# Define the folder containing the files
+folder_path <- "/Users/agw50/Desktop/trees"
+
+# Set the working directory to the folder path
+setwd(folder_path)
+
+file <- read.delim("halobacteriales_annotated_full_genomes.tsv")
+file2 <- read.delim("Halobacteriales_Complete_not_Annotated.tsv")
+
+folder_path2 <- "/Users/agw50/Desktop/Classes/BIO 590S/"
+
+# Set the working directory to the folder path
+setwd(folder_path2)
+
+data <- read_excel("TRIAL_TFB_database.xlsx", sheet = "Sheet1")
+data2 <- read_excel("TRIAL_TFB_database.xlsx", sheet = "TRIAL TFB database")
+```
+
+```{r}
+# Separating Organism name from strain name, removing columns with only NA values
+file2 <- file2 |>
+    # mutate(
+    # Organism.Name = stringr::word(Organism.Name, 1, 2)) |>
+    select(-Organism.Infraspecific.Names.Breed, -Organism.Infraspecific.Names.Cultivar, -Organism.Infraspecific.Names.Ecotype, -Organism.Infraspecific.Names.Isolate, -Organism.Infraspecific.Names.Sex)
+  
+new_data <- left_join(data, data2, by = "organism", suffix = c("", ".fromB"))
+
+fill_cols <- setdiff(intersect(names(data), names(data2)), "organism")
+
+for (col in fill_cols) {
+  new_data[[col]] <- coalesce(new_data[[col]], new_data[[paste0(col, ".fromB")]])
+}
+
+new_data <- new_data |> select(-ends_with(".fromB"))
+
+write.csv(new_data, "Halobacteriales_TFB_count.csv")
+
+write.csv(file2, "Halobacteriales_Complete_NOT_annotated_full_genomes_list_1.csv")
+```
+
+```{r}
+# making sure each organism is listed once
+n_distinct(file2$Organism.Name) 
+unique(file2$Organism.Name[duplicated(file2$Organism.Name)])
+```

@@ -1,0 +1,140 @@
+title: "Halophile Database Assembly v2"
+output: html_document
+date: "2026-10-18"
+---
+
+# Created by Adah Welsh
+# Last modified: 10/18/26
+
+```{r}
+library(tidyverse)
+library(dplyr)
+library(writexl)
+library(readxl)
+library(fuzzyjoin)
+```
+
+
+```{r}
+#Set File path for Working directory (if working out of one folder)
+folder_path <- "/Users/agw50/Desktop/Classes/BIO 590S"
+
+# Set the working directory to the folder path
+setwd(folder_path)
+
+#main protein list
+file1 <- read.delim("uniprotkb_taxonomy_id_2235_AND_protein_tfb_2026_10_08 copy.tsv")
+
+#list of annotated genomes to filter for
+file2 <- read.csv("Halobacteriales_annotated_full_genomes_list_1 copy.csv") |>
+  select(-1)
+
+
+#all HVO tfbs (not all were on protein list)
+file3 <- read.delim("uniprotkb_volcanii_tfb_2026_10_18.tsv")
+
+#tbp protein list
+tbp <- read.delim("uniprotkb_taxonomy_id_2235_AND_protein_tbp_2026_10_09 copy.tsv")
+```
+
+# make combined df
+```{r}
+#use for all files to get organim name separate from strain (format of annotated genome list)
+file1 <- file1|>
+    mutate(
+    organism_name = stringr::word(Organism, 1, 2))
+
+# Hfx. volcanii Tfb data
+file3 <- file3 |>
+    mutate(
+    organism_name = stringr::word(Organism, 1, 2)) |>
+      filter(Gene.Names..primary. != "tfeA") #individual tfb lists per oranism often include a tfe protein
+
+# appending main TFB df - only adding unlisted volcanii TFBs to df
+file4 <- bind_rows(
+  file1,
+  anti_join(file3, file1, by = "Gene.Names..primary.")
+)
+
+file2 <- file2 |>
+   mutate(
+    organism_name = stringr::word(Organism_Name, 1, 2))
+
+# try to also get a list of cell lines that are included (contains x, y, z) - also includes "incomplete/parital" matches instead of full matches only
+dataset1 <- regex_inner_join(file2, file4, by = c("Organism_Name" = "organism_name")) 
+
+#filtering method instead of 
+file4_matches <- regex_semi_join(
+  file4,
+  file2,
+  by = "organism_name")
+
+# save dataframe
+write.csv(file4_matches, "Halobacteriales_TFB_db_v2.csv")
+
+```
+
+# sanity check
+```{r}
+# making sure each organism is listed once
+n(file4_matches$organism_name) 
+unique(file1$Organism[duplicated(file1$Organism)])
+
+sum(file4_matches$organism_name == "Haloferax volcanii", na.rm = TRUE)
+```
+
+# TBP count addition
+```{r}
+tbp <- tbp |>
+    mutate(
+    organism_name = stringr::word(Organism, 1, 2))
+
+
+tbp_counts <- count(
+    tbp,
+    organism_name,
+    Organism,
+  name = "Tbp_num",
+  sort = TRUE
+)
+
+# try to also get a list of cell lines that are included (contains x, y, z) - also includes "incomplete/parital" matches instead of full matches only
+dataset2 <- regex_inner_join(file1, tbp_counts, by = "organism_name")
+
+dataset3 <-regex_inner_join(file4_matches, tbp_counts, by = "organism_name") 
+```
+
+
+```{r}
+tfb_counts <- dplyr::count(
+  dataset3,
+  organism_name,
+  organism_cell_line,
+  name = "Tfb_num",
+  sort = TRUE
+)
+
+organism_counts <- tfb_counts|>
+  full_join(
+    tbp_counts |> select(
+      organism_name,
+      all_of(setdiff(names(tbp_counts), names(tfb_counts)))
+    ),
+    by = "organism_name"
+  ) |>
+    select(-"Organism")
+
+# write.csv(organism_counts, "Approximate_protein_counts_v1.csv")
+
+```
+
+
+```{r}
+#combine all tfb and tbp prtoeins into 1 db
+db1 <- bind_rows(file4, tbp)
+
+# try to also get a list of cell lines that are included (contains x, y, z) - also includes "incomplete/parital" matches instead of full matches only
+db2 <- regex_inner_join(file2, db1, by = "organism_name") 
+
+# write.csv(db2, "Halobacteriales_protein_ALL_FROM_ANNOTATED_GENOME_v1.csv")
+```
